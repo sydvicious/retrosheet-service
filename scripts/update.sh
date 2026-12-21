@@ -22,7 +22,8 @@
 #      file by file, reference data, game logs — and only that is reloaded
 #      (the loader's --replace) after asking. Nothing relevant changed (an
 #      upstream docs commit): the new version is just recorded. More than half
-#      the seasons changed whole: offered as a full reload instead.
+#      the seasons with event files touched (reloaded whole or with a changed
+#      event file): offered as a full reload instead.
 #      Anything but "y" at a question stops the script with the database and
 #      the running services untouched. So does another load already running
 #      on the database (the loader allows one at a time).
@@ -105,23 +106,16 @@ partial_reload() {
     case "$key" in
       describe) describe="$value" ;;
       oldfiles) ;;
-      full) describe="everything (full reload)"; seasons="FULL" ;;
+      full) seasons="FULL" ;;
       "") ;;
       *) replace_args+=("$key=$value"); [ "$key" = seasons ] && seasons="$value" ;;
     esac
   done <<<"$changes"
 
+  # Full when the change set is unknown or touches more than half the seasons
+  # (data-changes.sh); describe then says which.
   if [ "$seasons" = "FULL" ]; then
-    confirm "The change set is unknown. Reload the whole database?"
-    reload
-    return
-  fi
-
-  changed=0
-  if [ -n "$seasons" ]; then changed="$(echo "$seasons" | tr ',' '\n' | grep -c .)"; fi
-  total="$(ls "$RETROSHEET_DIR/seasons" 2>/dev/null | grep -Ec '^[0-9]{4}$' || true)"
-  if [ "$total" -gt 0 ] && [ $((changed * 2)) -gt "$total" ]; then
-    confirm "$changed of $total seasons changed. Reload the whole database?"
+    confirm "${describe:-The change set is unknown}. Reload the whole database?"
     reload
     return
   fi
@@ -138,7 +132,10 @@ partial_reload() {
   echo "Changed: $describe."
   confirm "Reload those?"
   echo "==> Reloading $describe …"
-  docker compose run --rm loader node dist/etl/run.js --replace "${replace_args[@]}"
+  # On stdin, not as arguments: a games= list can pass the 128 KiB one argument
+  # may hold on Linux.
+  printf '%s\n' "${replace_args[@]}" \
+    | docker compose run --rm -T loader node dist/etl/run.js --replace -
   echo "==> Bringing up the services …"
   docker compose up -d db api mcp
   echo "Updated; reloaded $describe."

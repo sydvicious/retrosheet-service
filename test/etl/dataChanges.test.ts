@@ -98,6 +98,50 @@ describe("planChanges", () => {
   });
 });
 
+describe("planChanges: full reload when most seasons are touched", () => {
+  const gl = "0123456789abcdef";
+  const eventSeasons = ["1909", "1943", "1987", "2019"];
+  // 1987 has more than ten changed event files, so it is reloaded whole; 1909
+  // and 1943 have one changed event file each.
+  const tenPlus = Array.from({ length: 11 }, (_, i) => `seasons/1987/1987T${String(i).padStart(2, "0")}.EVA`);
+  it("counts seasons reloaded whole and seasons with a changed event file", () => {
+    const p = planChanges(`${A}+gl:${gl}`, `${B}+gl:${gl}`,
+      [...tenPlus, "seasons/1909/1909DET.EVA", "seasons/1943/1943CLE.EVA"], eventSeasons);
+    expect(p.full).toBe(true);
+    expect(describeChanges(p)).toBe("3 of 4 seasons changed");
+  });
+  it("counts a season whose event file was only deleted", () => {
+    const p = planChanges(`${A}+gl:${gl}`, `${B}+gl:${gl}`,
+      [e("M", "seasons/1909/1909DET.EVA"), e("M", "seasons/1987/1987BAL.EVA"), e("D", "seasons/1943/1943CLE.EVA")],
+      eventSeasons);
+    expect(p.full).toBe(true);
+    expect(describeChanges(p)).toBe("3 of 4 seasons changed");
+  });
+  it("stays partial at half the seasons or fewer", () => {
+    const p = planChanges(`${A}+gl:${gl}`, `${B}+gl:${gl}`,
+      ["seasons/1909/1909DET.EVA", "seasons/1943/1943CLE.EVA"], eventSeasons);
+    expect(p.full).toBe(false);
+    expect(p.eventFiles).toEqual(["seasons/1909/1909DET.EVA", "seasons/1943/1943CLE.EVA"]);
+  });
+  it("leaves rosters, schedules, reference data and game logs out of the count", () => {
+    const p = planChanges(`${A}+gl:${gl}`, `${B}+gl:fedcba9876543210`,
+      ["seasons/1909/BAL1909.ROS", "seasons/1943/1943schedule.csv", "seasons/1987/BAL1987.ROS", "reference/biofile.csv"],
+      eventSeasons);
+    expect(p.full).toBe(false);
+  });
+  it("applies no threshold without the list of seasons", () => {
+    const p = planChanges(`${A}+gl:${gl}`, `${B}+gl:${gl}`,
+      ["seasons/1909/1909DET.EVA", "seasons/1943/1943CLE.EVA", "seasons/1987/1987BAL.EVA"]);
+    expect(p.full).toBe(false);
+    expect(planChanges(`${A}+gl:${gl}`, `${B}+gl:${gl}`, ["seasons/1909/1909DET.EVA"], []).full).toBe(false);
+  });
+  it("prints full for the shell", () => {
+    const p = planChanges(`${A}+gl:${gl}`, `${B}+gl:${gl}`,
+      ["seasons/1909/1909DET.EVA", "seasons/1943/1943CLE.EVA", "seasons/1987/1987BAL.EVA"], eventSeasons);
+    expect(formatChanges(p)).toBe("full");
+  });
+});
+
 describe("describeChanges", () => {
   const base = {
     full: false, seasons: [] as string[], eventFiles: [] as string[], oldEventFiles: [] as string[],
@@ -112,7 +156,7 @@ describe("describeChanges", () => {
   });
   it("says so when nothing changed or everything must reload", () => {
     expect(describeChanges(base)).toBe("nothing");
-    expect(describeChanges({ ...base, full: true })).toBe("everything (full reload)");
+    expect(describeChanges({ ...base, full: true })).toBe("The change set is unknown");
   });
 });
 

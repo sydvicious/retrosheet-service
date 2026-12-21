@@ -43,14 +43,24 @@ function validated(values: string[], re: RegExp, what: string): string[] {
  * seasons and schedules are four digits, a file is one name inside a season
  * directory ending in .EVN/.EVA/.EVE/.EVR, a game id is a team code plus a date and
  * game number, a roster is "<year>:<team code>".
+ *
+ * `--replace -` reads the same key=value words from `stdin`, one per line
+ * (whitespace-separated works too). update.sh sends them that way, since one
+ * `games=` word can be longer than a single command-line argument may be
+ * (128 KiB on Linux).
  */
-export function parseReplaceArgs(argv: readonly string[]): ReplacePlan | undefined {
+export function parseReplaceArgs(argv: readonly string[], stdin?: string): ReplacePlan | undefined {
   const at = argv.indexOf("--replace");
   if (at < 0) return undefined;
   const plan: ReplacePlan = {
     seasons: [], files: [], games: [], rosters: [], schedules: [], reference: false, gamelog: false,
   };
-  for (const word of argv.slice(at + 1)) {
+  let words = argv.slice(at + 1);
+  if (words[0] === "-") {
+    words = (stdin ?? "").split(/\s+/).filter(Boolean);
+    if (words.length === 0) throw new Error("--replace -: nothing on stdin");
+  }
+  for (const word of words) {
     const eq = word.indexOf("=");
     if (eq < 0) break; // next flag, not ours
     const key = word.slice(0, eq);

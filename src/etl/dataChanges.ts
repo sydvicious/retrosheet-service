@@ -154,6 +154,8 @@ export function classifyPaths(paths: readonly string[]): PathClasses {
 /** What to reload. `full` means the rest is meaningless: reload everything. */
 export interface ChangePlan extends FileClasses {
   full: boolean;
+  /** Why a reload is full, when the change set is known: "121 of 123 seasons changed". */
+  why?: string;
 }
 
 const NOTHING: FileClasses = {
@@ -166,29 +168,46 @@ const NOTHING: FileClasses = {
  * name-status entries; a bare path counts as modified. The game logs are
  * flagged when their hash moved (the downloaded files) or the diff touched
  * gamelog/ (the postseason files in the clone).
+ *
+ * `eventSeasons` lists the seasons that have event files. When the change
+ * touches more than half of them, reloaded whole or with a changed event file,
+ * the plan is full: a full load is then about as quick, and starts clean.
+ * Rosters, schedules, reference data and game logs are cheap and don't count.
  */
 export function planChanges(
   oldVersion: string | undefined,
   newVersion: string | undefined,
   changes: readonly (ChangeEntry | string)[],
+  eventSeasons: readonly string[] = [],
 ): ChangePlan {
   const oldV = parseDataVersion(oldVersion);
   const newV = parseDataVersion(newVersion);
   if (!oldV || !newV) return { full: true, ...NOTHING };
   const entries = changes.map((c) => (typeof c === "string" ? { status: "M", path: c } : c));
   const classes = oldV.commit === newV.commit ? NOTHING : classifyChanges(entries);
-  return {
+  const plan: ChangePlan = {
     full: false,
     ...classes,
     gamelog: classes.gamelog || oldV.gamelogHash !== newV.gamelogHash,
   };
+  const touched = touchedSeasons(plan);
+  if (eventSeasons.length > 0 && touched.length * 2 > eventSeasons.length) {
+    return { ...plan, full: true, why: `${touched.length} of ${eventSeasons.length} seasons changed` };
+  }
+  return plan;
 }
 
 const seasonOf = (path: string): string => SEASON_PATH.exec(path)?.[1] ?? "?";
 
+/** Seasons a plan reloads whole or holds a changed (or removed) event file in. */
+export function touchedSeasons(plan: FileClasses): string[] {
+  const files = [...plan.eventFiles, ...plan.oldEventFiles].map(seasonOf);
+  return [...new Set([...plan.seasons, ...files])].sort();
+}
+
 /** One clause per kind, for the "Reload …?" question. */
 export function describeChanges(plan: ChangePlan): string {
-  if (plan.full) return "everything (full reload)";
+  if (plan.full) return plan.why ?? "The change set is unknown";
   const parts: string[] = [];
   const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
   if (plan.seasons.length) {

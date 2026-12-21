@@ -35,6 +35,24 @@ describe("parseReplaceArgs", () => {
   it("sorts and dedupes seasons", () => {
     expect(parseReplaceArgs(["--replace", "seasons=2001,1999,2001"])?.seasons).toEqual(["1999", "2001"]);
   });
+  it("reads the key=value lines from stdin after --replace -", () => {
+    // update.sh sends them this way: one games= word can pass the 128 KiB a
+    // single command-line argument may hold on Linux.
+    const stdin = "seasons=1987\nfiles=seasons/1909/1909DET.EVA\ngames=DET190904140,DET190904150\nreference=0\ngamelog=1\n";
+    expect(parseReplaceArgs(["--replace", "-"], stdin)).toEqual(
+      parseReplaceArgs(["--replace", "seasons=1987", "files=seasons/1909/1909DET.EVA",
+        "games=DET190904140,DET190904150", "reference=0", "gamelog=1"]),
+    );
+  });
+  it("takes a games= line far longer than one argument may be", () => {
+    const ids = Array.from({ length: 20000 }, (_, i) => `DET1909${String(i).padStart(5, "0")}`);
+    const plan = parseReplaceArgs(["--replace", "-"], `games=${ids.join(",")}\nreference=0\ngamelog=0\n`);
+    expect(plan?.games).toHaveLength(20000);
+  });
+  it("refuses --replace - with nothing on stdin", () => {
+    expect(() => parseReplaceArgs(["--replace", "-"])).toThrow(/stdin/);
+    expect(() => parseReplaceArgs(["--replace", "-"], "")).toThrow(/stdin/);
+  });
 });
 
 describe("seasonGamePredicate", () => {

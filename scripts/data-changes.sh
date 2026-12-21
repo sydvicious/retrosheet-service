@@ -4,7 +4,9 @@
 #
 # What changed between the Retrosheet data the database was loaded from and the
 # data on disk now. Prints key=value lines for update.sh, or `full` when the
-# answer is "reload everything":
+# answer is "reload everything": the change set is unknown, or it touches more
+# than half the seasons that have event files (src/etl/dataChanges.ts). A
+# `describe=` line follows either way.
 #
 #   seasons=1987                         whole seasons to reload
 #   files=seasons/1909/1909DET.EVA       event files to replace (added or modified)
@@ -59,7 +61,7 @@ with_old_games() {
       if ! these="$(git -C "$RETROSHEET_DIR" show "${old_commit}:${f}" 2>/dev/null | grep '^id,' | cut -d, -f2 | tr -d '\r' | paste -sd, -)"; then
         echo "Could not read ${f} at ${old_commit:0:12}; the change set is unknown." >&2
         echo "full"
-        echo "describe=everything (full reload)"
+        echo "describe=The change set is unknown"
         return 0
       fi
       ids="${ids:+$ids,}$these"
@@ -89,7 +91,7 @@ if ! git -C "$RETROSHEET_DIR" cat-file -e "${old_commit}^{commit}" 2>/dev/null; 
   if ! git -C "$RETROSHEET_DIR" fetch --quiet --depth 1 origin "$old_commit"; then
     echo "Could not fetch ${old_commit:0:12}; the change set is unknown." >&2
     echo "full"
-    echo "describe=everything (full reload)"
+    echo "describe=The change set is unknown"
     exit 0
   fi
 fi

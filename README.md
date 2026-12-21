@@ -241,7 +241,10 @@ separately. Each load records them in `schema_meta`; the code's versions live in
 `fetch-data.sh` asks retrosheet.org for each season's game log and downloads
 only the ones that changed. When the site doesn't answer, each request gives
 up after 15 seconds; after two seasons in a row with no answer it stops asking
-and keeps the game logs already on disk, and names any season that has none.
+and keeps the game logs already on disk. At the end it names every season left
+with no game log, whether the site has none yet or didn't answer. The load goes
+ahead without them, and each of those seasons' games is recorded in `data_gap`
+as `no_game_log` until a later `update.sh` downloads the log.
 
 - **Nothing changed:** no load; the services are just brought up on the new
   images.
@@ -258,8 +261,9 @@ and keeps the game logs already on disk, and names any season that has none.
   services keep serving the old rows until it commits. A file takes a second
   or two, a season seconds. If nothing the loader reads changed (an upstream
   docs commit, or a box-score file), the new version is recorded with no rows
-  touched and no question. If more than half the seasons must be reloaded
-  whole, a full reload is offered instead.
+  touched and no question. If the change touches more than half the seasons
+  that have event files, reloaded whole or with a changed event file, a full
+  reload is offered instead.
 - **Schema or ETL changed:** a full reload, after asking. An ETL change means
   the rows themselves are computed differently, so everything is rebuilt.
   The API and MCP keep serving the old data for the whole load: the loader

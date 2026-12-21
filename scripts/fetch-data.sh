@@ -105,6 +105,7 @@ if [ -d "$DATA_DIR/seasons" ]; then
             echo "  … [$i/$total] gl${y} — $err; keeping the current file"
           else
             missing=$((missing + 1))
+            no_file="$no_file $y"
             echo "  … [$i/$total] gl${y} — not available, skipped"
           fi
         else

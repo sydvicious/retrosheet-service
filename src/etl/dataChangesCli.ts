@@ -11,9 +11,11 @@
 // one `<status>\t<path>` per line (a bare path counts as modified; may be
 // empty). Prints formatChanges() followed by a `describe=` line with the human
 // sentence. Exit 0 always; a malformed version is reported as `full`, not as an
-// error.
+// error. The seasons with event files, for the full-reload threshold, are read
+// from RETROSHEET_DIR (the new data; /data in the loader container).
 import { readFileSync } from "node:fs";
 import { planChanges, formatChanges, describeChanges, type ChangeEntry } from "./dataChanges.js";
+import { eventFiles, seasonYears } from "./paths.js";
 
 const [oldVersion, newVersion] = process.argv.slice(2);
 let entries: (ChangeEntry | string)[] = [];
@@ -29,6 +31,8 @@ try {
 } catch {
   // No stdin (a tty, or closed): no changes.
 }
-const plan = planChanges(oldVersion, newVersion, entries);
+const root = process.env.RETROSHEET_DIR ?? "./.data";
+const eventSeasons = seasonYears(root).filter((y) => eventFiles(root, y).length);
+const plan = planChanges(oldVersion, newVersion, entries, eventSeasons);
 console.log(formatChanges(plan));
 console.log(`describe=${describeChanges(plan)}`);

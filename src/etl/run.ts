@@ -24,7 +24,9 @@
 //                      reloaded game; reload the reference tables and/or
 //                      game_log whole when asked. Takes the key=value lines
 //                      scripts/data-changes.sh prints (it reads `games` from
-//                      the files' old versions).
+//                      the files' old versions). `--replace -` reads them
+//                      from stdin instead, as update.sh sends them: a long
+//                      games= list doesn't fit in one argument.
 //                      Refused unless the database is a full load by this
 //                      schema and ETL version with a recorded data version.
 //                      Needs RETROSHEET_VERSION (the new data's version).
@@ -51,7 +53,7 @@
 //                      commit + game-log hash, from scripts/update.sh). Recorded
 //                      in schema_meta on a full load; compared by --check.
 import { fileURLToPath } from "node:url";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import type { Pool, PoolClient } from "pg";
 import { loadConfig } from "../config.js";
 import { makePool, applySchemaFile, copyRows } from "../db.js";
@@ -371,7 +373,10 @@ async function main(): Promise<void> {
     );
   }
 
-  const replace = parseReplaceArgs(process.argv);
+  // `--replace -`: the change set comes on stdin (update.sh), not as arguments.
+  const replaceAt = process.argv.indexOf("--replace");
+  const replaceStdin = replaceAt >= 0 && process.argv[replaceAt + 1] === "-" ? readFileSync(0, "utf8") : undefined;
+  const replace = parseReplaceArgs(process.argv, replaceStdin);
   if (replace) {
     await replaceLoad(cfg, replace, dataVersion);
     return;
