@@ -409,13 +409,6 @@ As of 2026-12-21. Update this list when a problem is fixed or a new one is found
 
 **Deployment**
 
-- **`warehouse` has no 2026 regular-season game logs.** It was fully loaded
-  from the December 2026 release (Retrosheet commit `9613071`, schema 6 /
-  ETL 4, 208,000 games) on 2026-12-21, while retrosheet.org was down, so
-  `gl2026.txt` could not be downloaded. Its 2,429 regular-season 2026 games
-  have no `game_log` row: no managers of record, and no final-score check.
-  `data_gap` lists them as `no_game_log`. The first `./scripts/update.sh`
-  after retrosheet.org is back downloads the file and reloads `game_log`.
 - **Research predicates that only test `game_type`** match 1,540 Negro
   Leagues games typed `regular` in the December 2026 data, since the `.EVR`
   Negro Leagues event files (1903–1961) are loaded; see `research/README.md`,
