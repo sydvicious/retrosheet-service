@@ -169,16 +169,20 @@ const NOTHING: FileClasses = {
  * flagged when their hash moved (the downloaded files) or the diff touched
  * gamelog/ (the postseason files in the clone).
  *
- * `eventSeasons` lists the seasons that have event files. When the change
- * touches more than half of them, reloaded whole or with a changed event file,
- * the plan is full: a full load is then about as quick, and starts clean.
- * Rosters, schedules, reference data and game logs are cheap and don't count.
+ * `eventSizes` maps every event file in the new data (`seasons/<year>/<file>`)
+ * to its size in bytes. When the files the plan would load (every event file
+ * of a season reloaded whole, plus each changed file) are more than
+ * FULL_RELOAD_SHARE of all event data, the plan is full. A partial reload
+ * costs about what a full load does per play, plus deleting the old rows, and
+ * leaves them behind as dead space; a full load builds fresh tables. Rosters,
+ * schedules, reference data and game logs are cheap and don't count, nor does
+ * a deleted file, which only deletes.
  */
 export function planChanges(
   oldVersion: string | undefined,
   newVersion: string | undefined,
   changes: readonly (ChangeEntry | string)[],
-  eventSeasons: readonly string[] = [],
+  eventSizes: ReadonlyMap<string, number> = new Map(),
 ): ChangePlan {
   const oldV = parseDataVersion(oldVersion);
   const newV = parseDataVersion(newVersion);
@@ -190,12 +194,36 @@ export function planChanges(
     ...classes,
     gamelog: classes.gamelog || oldV.gamelogHash !== newV.gamelogHash,
   };
-  const touched = touchedSeasons(plan);
-  if (eventSeasons.length > 0 && touched.length * 2 > eventSeasons.length) {
-    return { ...plan, full: true, why: `${touched.length} of ${eventSeasons.length} seasons changed` };
+  const total = [...eventSizes.values()].reduce((a, b) => a + b, 0);
+  if (total > 0) {
+    const whole = new Set(plan.seasons);
+    const loaded = new Set(plan.eventFiles);
+    let bytes = 0;
+    for (const [path, size] of eventSizes) {
+      if (whole.has(seasonOf(path)) || loaded.has(path)) bytes += size;
+    }
+    if (bytes > FULL_RELOAD_SHARE * total) {
+      const seasons = new Set([...eventSizes.keys()].map(seasonOf)).size;
+      const pct = Math.round((100 * bytes) / total);
+      return {
+        ...plan,
+        full: true,
+        why: `${touchedSeasons(plan).length} of ${seasons} seasons changed (${pct}% of the event data)`,
+      };
+    }
   }
   return plan;
 }
+
+/**
+ * Above this share of the event data a change is reloaded in full. Measured
+ * on a Mac (2026-12-21): a partial reload of every season took 10:51 against
+ * 9:43 for a full load, so partial wins up to about 90%; the margin is for a
+ * host with a slower disk, where rewriting rows in place costs more.
+ * warehouse took 21:34 for the same full load; its partial-reload rate is not
+ * measured yet.
+ */
+export const FULL_RELOAD_SHARE = 0.75;
 
 const seasonOf = (path: string): string => SEASON_PATH.exec(path)?.[1] ?? "?";
 

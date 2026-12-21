@@ -20,10 +20,12 @@
 #      changed — individual event files (their games), roster team-years,
 #      season schedules, whole seasons where a season changed too much to do
 #      file by file, reference data, game logs — and only that is reloaded
-#      (the loader's --replace) after asking. Nothing relevant changed (an
-#      upstream docs commit): the new version is just recorded. More than half
-#      the seasons with event files touched (reloaded whole or with a changed
-#      event file): offered as a full reload instead.
+#      (the loader's --replace), without asking: one transaction, and the
+#      services serve the old rows until it commits. Nothing relevant changed
+#      (an upstream docs commit): the new version is just recorded. More than
+#      75% of the event data to reload (seasons reloaded whole plus changed
+#      event files, by size; src/etl/dataChanges.ts): offered as a full reload
+#      instead, after asking.
 #      Anything but "y" at a question stops the script with the database and
 #      the running services untouched. So does another load already running
 #      on the database (the loader allows one at a time).
@@ -34,8 +36,9 @@
 # Usage: scripts/update.sh [--force]
 #   --force   full reload without checking or asking
 #
-# Without a terminal on stdin the question can't be asked, so a needed reload
-# stops the script; use --force there.
+# Without a terminal on stdin the question can't be asked, so a needed full
+# reload stops the script; use --force there. A partial reload asks nothing and
+# runs.
 #
 # This script does NOT touch the service repo's git — check out / pull the code
 # you want yourself first; the build reads the working tree as-is.
@@ -112,7 +115,7 @@ partial_reload() {
     esac
   done <<<"$changes"
 
-  # Full when the change set is unknown or touches more than half the seasons
+  # Full when the change set is unknown or covers most of the event data
   # (data-changes.sh); describe then says which.
   if [ "$seasons" = "FULL" ]; then
     confirm "${describe:-The change set is unknown}. Reload the whole database?"
@@ -129,8 +132,8 @@ partial_reload() {
     return
   fi
 
-  echo "Changed: $describe."
-  confirm "Reload those?"
+  # No question: a partial reload is one transaction, and the services serve
+  # the old rows until it commits.
   echo "==> Reloading $describe …"
   # On stdin, not as arguments: a games= list can pass the 128 KiB one argument
   # may hold on Linux.

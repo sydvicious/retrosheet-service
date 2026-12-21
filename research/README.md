@@ -175,8 +175,8 @@ leagues; `nonnegro` is the contrast, not "major".
 
 Before ETL version 4 the predicate was `game_type IS NULL OR game_type =
 'regular'`. That still works for the AL/NL files alone but, since ETL version 3
-loads the `.EVR` files, it also matches 1,379 Negro Leagues games typed
-`regular`. The studies written before this use the old predicate and have not
+loads the `.EVR` files, it also matches the Negro Leagues games typed
+`regular`: 1,540 in the December 2026 data (1,379 in October's). The studies written before this use the old predicate and have not
 been re-run; any whose window overlaps 1903–1961 (the ties-by-decade figures
 above do) needs the new one before its numbers are trusted again.
 

@@ -4,8 +4,8 @@
 #
 # What changed between the Retrosheet data the database was loaded from and the
 # data on disk now. Prints key=value lines for update.sh, or `full` when the
-# answer is "reload everything": the change set is unknown, or it touches more
-# than half the seasons that have event files (src/etl/dataChanges.ts). A
+# answer is "reload everything": the change set is unknown, or more than 75% of
+# the event data, by size, would be reloaded (src/etl/dataChanges.ts). A
 # `describe=` line follows either way.
 #
 #   seasons=1987                         whole seasons to reload

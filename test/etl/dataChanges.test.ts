@@ -98,46 +98,55 @@ describe("planChanges", () => {
   });
 });
 
-describe("planChanges: full reload when most seasons are touched", () => {
+describe("planChanges: full reload when most of the event data changes", () => {
   const gl = "0123456789abcdef";
-  const eventSeasons = ["1909", "1943", "1987", "2019"];
-  // 1987 has more than ten changed event files, so it is reloaded whole; 1909
-  // and 1943 have one changed event file each.
-  const tenPlus = Array.from({ length: 11 }, (_, i) => `seasons/1987/1987T${String(i).padStart(2, "0")}.EVA`);
-  it("counts seasons reloaded whole and seasons with a changed event file", () => {
+  // Event-file sizes in the new data, 1,000 bytes in all. 1987 is 600 of them,
+  // in twelve files; a change to more than ten of a season's files reloads the
+  // season whole.
+  const t = (i: number): string => `seasons/1987/1987T${String(i).padStart(2, "0")}.EVA`;
+  const sizes = new Map<string, number>([
+    ["seasons/1909/1909DET.EVA", 100], ["seasons/1909/1909CLE.EVA", 100],
+    ["seasons/1943/1943CLE.EVA", 100],
+    ...Array.from({ length: 11 }, (_, i): [string, number] => [t(i), 50]), ["seasons/1987/1987BAL.EVA", 50],
+    ["seasons/2019/2019BAL.EVA", 100],
+  ]);
+  const elevenIn1987 = Array.from({ length: 11 }, (_, i) => t(i));
+  it("is full above 75% of the event data, counting whole seasons and changed files", () => {
+    // 1987 whole (600) + 1909DET (100) + 1943CLE (100) = 80%
     const p = planChanges(`${A}+gl:${gl}`, `${B}+gl:${gl}`,
-      [...tenPlus, "seasons/1909/1909DET.EVA", "seasons/1943/1943CLE.EVA"], eventSeasons);
+      [...elevenIn1987, "seasons/1909/1909DET.EVA", "seasons/1943/1943CLE.EVA"], sizes);
     expect(p.full).toBe(true);
-    expect(describeChanges(p)).toBe("3 of 4 seasons changed");
+    expect(describeChanges(p)).toBe("3 of 4 seasons changed (80% of the event data)");
   });
-  it("counts a season whose event file was only deleted", () => {
+  it("stays partial at 75% or less, however many seasons it touches", () => {
+    // Three of four seasons, but 30% of the data.
     const p = planChanges(`${A}+gl:${gl}`, `${B}+gl:${gl}`,
-      [e("M", "seasons/1909/1909DET.EVA"), e("M", "seasons/1987/1987BAL.EVA"), e("D", "seasons/1943/1943CLE.EVA")],
-      eventSeasons);
-    expect(p.full).toBe(true);
-    expect(describeChanges(p)).toBe("3 of 4 seasons changed");
-  });
-  it("stays partial at half the seasons or fewer", () => {
-    const p = planChanges(`${A}+gl:${gl}`, `${B}+gl:${gl}`,
-      ["seasons/1909/1909DET.EVA", "seasons/1943/1943CLE.EVA"], eventSeasons);
+      ["seasons/1909/1909DET.EVA", "seasons/1943/1943CLE.EVA", "seasons/2019/2019BAL.EVA"], sizes);
     expect(p.full).toBe(false);
-    expect(p.eventFiles).toEqual(["seasons/1909/1909DET.EVA", "seasons/1943/1943CLE.EVA"]);
+    expect(p.eventFiles).toEqual(["seasons/1909/1909DET.EVA", "seasons/1943/1943CLE.EVA", "seasons/2019/2019BAL.EVA"]);
+    // 1987 whole (600) + 1909DET (100) = 70%
+    expect(planChanges(`${A}+gl:${gl}`, `${B}+gl:${gl}`, [...elevenIn1987, "seasons/1909/1909DET.EVA"], sizes).full)
+      .toBe(false);
+  });
+  it("counts a deleted event file as nothing to load", () => {
+    const p = planChanges(`${A}+gl:${gl}`, `${B}+gl:${gl}`,
+      [...elevenIn1987, e("D", "seasons/1909/1909GONE.EVA"), e("D", "seasons/1943/1943GONE.EVA")], sizes);
+    expect(p.full).toBe(false);
   });
   it("leaves rosters, schedules, reference data and game logs out of the count", () => {
     const p = planChanges(`${A}+gl:${gl}`, `${B}+gl:fedcba9876543210`,
       ["seasons/1909/BAL1909.ROS", "seasons/1943/1943schedule.csv", "seasons/1987/BAL1987.ROS", "reference/biofile.csv"],
-      eventSeasons);
+      sizes);
     expect(p.full).toBe(false);
   });
-  it("applies no threshold without the list of seasons", () => {
-    const p = planChanges(`${A}+gl:${gl}`, `${B}+gl:${gl}`,
-      ["seasons/1909/1909DET.EVA", "seasons/1943/1943CLE.EVA", "seasons/1987/1987BAL.EVA"]);
-    expect(p.full).toBe(false);
-    expect(planChanges(`${A}+gl:${gl}`, `${B}+gl:${gl}`, ["seasons/1909/1909DET.EVA"], []).full).toBe(false);
+  it("applies no threshold without the sizes", () => {
+    const changes = [...elevenIn1987, "seasons/1909/1909DET.EVA", "seasons/1943/1943CLE.EVA"];
+    expect(planChanges(`${A}+gl:${gl}`, `${B}+gl:${gl}`, changes).full).toBe(false);
+    expect(planChanges(`${A}+gl:${gl}`, `${B}+gl:${gl}`, changes, new Map()).full).toBe(false);
   });
   it("prints full for the shell", () => {
     const p = planChanges(`${A}+gl:${gl}`, `${B}+gl:${gl}`,
-      ["seasons/1909/1909DET.EVA", "seasons/1943/1943CLE.EVA", "seasons/1987/1987BAL.EVA"], eventSeasons);
+      [...elevenIn1987, "seasons/1909/1909DET.EVA", "seasons/1943/1943CLE.EVA"], sizes);
     expect(formatChanges(p)).toBe("full");
   });
 });

@@ -250,8 +250,8 @@ as `no_game_log` until a later `update.sh` downloads the log.
   images.
 - **Only the data changed:** the script works out what changed
   (`scripts/data-changes.sh`: a `git diff` between the loaded and the current
-  clone commit, plus the game-log hash), prints that, and asks. `y` reloads
-  just that. A changed event file is replaced on its own: the games its old
+  clone commit, plus the game-log hash) and reloads just that, without
+  asking. A changed event file is replaced on its own: the games its old
   version held are deleted (their ids come from `git show` of the old file),
   the new file is loaded, and those games' daily lines are re-aggregated. A
   changed roster file replaces its team-year, a changed schedule file its
@@ -261,9 +261,14 @@ as `no_game_log` until a later `update.sh` downloads the log.
   services keep serving the old rows until it commits. A file takes a second
   or two, a season seconds. If nothing the loader reads changed (an upstream
   docs commit, or a box-score file), the new version is recorded with no rows
-  touched and no question. If the change touches more than half the seasons
-  that have event files, reloaded whole or with a changed event file, a full
-  reload is offered instead.
+  touched. If more than 75% of the event data would be reloaded (the seasons
+  reloaded whole plus the changed event files, by size), a full reload is
+  offered instead, after asking. A partial reload costs about what a full
+  load does per play, plus deleting the old rows: on a Mac, reloading every
+  season in place took 10:51 against 9:43 for a full load. It also leaves the
+  old rows behind as dead space that Postgres reuses but doesn't return to
+  the disk (that run took the database from 9 GB to 15 GB), while a full
+  load builds fresh tables.
 - **Schema or ETL changed:** a full reload, after asking. An ETL change means
   the rows themselves are computed differently, so everything is rebuilt.
   The API and MCP keep serving the old data for the whole load: the loader
@@ -284,7 +289,8 @@ as `no_game_log` until a later `update.sh` downloads the log.
 Anything but `y` at a question stops the script with the database and the
 running services untouched. `./scripts/update.sh --force` does a full reload
 without checking or asking. Without a terminal on stdin (a cron job, a pipe) a
-needed reload stops the script with exit 1; use `--force` there.
+needed full reload stops the script with exit 1; use `--force` there. A
+partial reload asks nothing, so it runs there too.
 
 A code or compose-only change with no new data needs no reload check:
 `./scripts/restart.sh` (see *Start, stop, and reboots*).
@@ -399,19 +405,21 @@ before it goes to the production Linux box `warehouse`.
 
 ## Known problems
 
-As of 2026-10-24. Update this list when a problem is fixed or a new one is found.
+As of 2026-12-21. Update this list when a problem is fixed or a new one is found.
 
 **Deployment**
 
-- **`warehouse` does not have the December 2026 Retrosheet release.** It was
-  fully loaded at schema 6 / ETL 4 on 2026-10-24 from Retrosheet commit
-  `ee82e50` (an October release). Earlier that day it was reloaded to
-  schema 5 / ETL 4: 204,069 games, with `game.source_file` (the
-  event file each game came from), `game.season_phase` (regular / postseason /
-  allstar / exhibition) and `game.league_group` (negro / nonnegro / other), and
-  the 37 `.EVR` Negro Leagues event files (1903–1961) loaded. Research predicates that only
-  test `game_type` match 1,379 Negro Leagues games typed `regular` once the
-  `.EVR` files are in; see `research/README.md`, *Regular season only*.
+- **`warehouse` has no 2026 regular-season game logs.** It was fully loaded
+  from the December 2026 release (Retrosheet commit `9613071`, schema 6 /
+  ETL 4, 208,000 games) on 2026-12-21, while retrosheet.org was down, so
+  `gl2026.txt` could not be downloaded. Its 2,429 regular-season 2026 games
+  have no `game_log` row: no managers of record, and no final-score check.
+  `data_gap` lists them as `no_game_log`. The first `./scripts/update.sh`
+  after retrosheet.org is back downloads the file and reloads `game_log`.
+- **Research predicates that only test `game_type`** match 1,540 Negro
+  Leagues games typed `regular` in the December 2026 data, since the `.EVR`
+  Negro Leagues event files (1903–1961) are loaded; see `research/README.md`,
+  *Regular season only*.
 - **Any other installation loaded by ETL version 1 or earlier** has the wrong
   final in 12.7% of games. Check with `SELECT etl_version FROM schema_meta`;
   `./scripts/update.sh` reloads.
