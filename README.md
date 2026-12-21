@@ -394,10 +394,10 @@ As of 2026-10-24. Update this list when a problem is fixed or a new one is found
 
 **Deployment**
 
-- **`warehouse` is at schema 5; the code is at schema 6**, which adds the
-  `data_gap` table. `./scripts/update.sh` asks for a full reload; the services
-  keep serving the schema 5 data while it runs. `warehouse` was reloaded to
-  schema 5 / ETL 4 on 2026-10-24: 204,069 games, with `game.source_file` (the
+- **`warehouse` does not have the December 2026 Retrosheet release.** It was
+  fully loaded at schema 6 / ETL 4 on 2026-10-24 from Retrosheet commit
+  `ee82e50` (an October release). Earlier that day it was reloaded to
+  schema 5 / ETL 4: 204,069 games, with `game.source_file` (the
   event file each game came from), `game.season_phase` (regular / postseason /
   allstar / exhibition) and `game.league_group` (negro / nonnegro / other), and
   the 37 `.EVR` Negro Leagues event files (1903–1961) loaded. Research predicates that only
