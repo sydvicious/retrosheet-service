@@ -7,10 +7,24 @@
 # to this repo — it is separately copyrighted by Retrosheet.
 #
 # Usage: scripts/fetch-data.sh [target-dir]   (default: ./.data)
+#
+# RETROSHEET_GAMELOG_URL overrides where the game logs come from (default
+# https://www.retrosheet.org/gamelogs), e.g. a local server for testing.
 set -euo pipefail
 
 DATA_DIR="${1:-./.data}"
 REPO="https://github.com/chadwickbureau/retrosheet"
+GAMELOG_URL="${RETROSHEET_GAMELOG_URL:-https://www.retrosheet.org/gamelogs}"
+
+# A year's request gives up when no connection is made within CONNECT_TIMEOUT
+# seconds, or when the whole download takes longer than MAX_TIME. Once
+# MAX_UNREACHABLE years in a row get no answer at all, the site is taken to be
+# down and the remaining years are not asked for; every file on disk is kept.
+# Without these, an outage costs curl's default 75 s connect wait per year,
+# over three hours for 156 years.
+CONNECT_TIMEOUT=15
+MAX_TIME=300
+MAX_UNREACHABLE=2
 
 if [ -d "$DATA_DIR/.git" ]; then
   # Already a clone — update in place (a new Retrosheet release = a fast-forward).
@@ -50,32 +64,65 @@ if [ -d "$DATA_DIR/seasons" ]; then
         exit 1
       fi
     done
-    echo "Checking $total game-log year(s) against retrosheet.org ($GLDIR) …"
+    echo "Checking $total game-log year(s) against $GAMELOG_URL ($GLDIR) …"
     fetched=0
-    missing=0
+    missing=0     # the server answered 404 (or another HTTP error) and there is no file
+    unchecked=0   # no answer from the server, or not asked after it stopped answering
+    no_file=""    # years left with no game log on disk
+    unreachable=0 # consecutive years with no answer from the server
     i=0
     for y in $years; do
       i=$((i + 1))
       txt="$GLDIR/gl${y}.txt"
       zip="$GLDIR/gl${y}.zip"
-      url="https://www.retrosheet.org/gamelogs/gl${y}.zip"
+      url="$GAMELOG_URL/gl${y}.zip"
+      if [ "$unreachable" -ge "$MAX_UNREACHABLE" ]; then
+        unchecked=$((unchecked + 1))
+        [ -f "$txt" ] || no_file="$no_file $y"
+        continue
+      fi
       # -z: only download when newer than this file (no-op when it doesn't exist).
       # -R: give the zip the server's Last-Modified time, copied to the txt below.
+      # -sS: quiet, but curl still writes its error, which is kept for the report.
+      rc=0
       if [ -f "$txt" ]; then
-        rc=0; curl -fsSL -R -z "$txt" "$url" -o "$zip" 2>/dev/null || rc=$?
+        err="$(curl -fsSL -R --connect-timeout "$CONNECT_TIMEOUT" --max-time "$MAX_TIME" \
+          -z "$txt" "$url" -o "$zip" 2>&1)" || rc=$?
       else
-        rc=0; curl -fsSL -R "$url" -o "$zip" 2>/dev/null || rc=$?
+        err="$(curl -fsSL -R --connect-timeout "$CONNECT_TIMEOUT" --max-time "$MAX_TIME" \
+          "$url" -o "$zip" 2>&1)" || rc=$?
       fi
       if [ "$rc" -ne 0 ]; then
         rm -f "$zip"
-        if [ -f "$txt" ]; then
-          echo "  … [$i/$total] gl${y} — not reachable, keeping the current file"
+        err="${err##*$'\n'}"
+        [ -n "$err" ] || err="curl exit $rc"
+        if [ "$rc" -eq 22 ]; then
+          # 22 is an HTTP error under -f: the server answered, e.g. 404 for a
+          # season it hasn't published yet.
+          unreachable=0
+          if [ -f "$txt" ]; then
+            unchecked=$((unchecked + 1))
+            echo "  … [$i/$total] gl${y} — $err; keeping the current file"
+          else
+            missing=$((missing + 1))
+            echo "  … [$i/$total] gl${y} — not available, skipped"
+          fi
         else
-          missing=$((missing + 1))
-          echo "  … [$i/$total] gl${y} — not available, skipped"
+          unreachable=$((unreachable + 1))
+          unchecked=$((unchecked + 1))
+          if [ -f "$txt" ]; then
+            echo "  … [$i/$total] gl${y} — $err; keeping the current file"
+          else
+            no_file="$no_file $y"
+            echo "  … [$i/$total] gl${y} — $err; no file"
+          fi
+          if [ "$unreachable" -ge "$MAX_UNREACHABLE" ] && [ "$i" -lt "$total" ]; then
+            echo "  … not checking the remaining $((total - i)) year(s); keeping their current files"
+          fi
         fi
         continue
       fi
+      unreachable=0
       if [ ! -f "$zip" ]; then
         continue   # 304 Not Modified: curl wrote nothing
       fi
@@ -89,6 +136,9 @@ if [ -d "$DATA_DIR/seasons" ]; then
       fetched=$((fetched + 1))
       echo "  … [$i/$total] gl${y}"
     done
-    echo "Game logs: $fetched new or updated, $missing not yet published, $((total - fetched - missing)) unchanged."
+    echo "Game logs: $fetched new or updated, $missing not yet published, $unchecked not checked, $((total - fetched - missing - unchecked)) unchanged."
+    if [ -n "$no_file" ]; then
+      echo "No game log on disk for:$no_file" >&2
+    fi
   fi
 fi

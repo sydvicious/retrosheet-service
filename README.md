@@ -238,6 +238,11 @@ clone's commit plus a hash of the game logs `fetch-data.sh` downloads
 separately. Each load records them in `schema_meta`; the code's versions live in
 `src/etl/schemaVersion.ts`.
 
+`fetch-data.sh` asks retrosheet.org for each season's game log and downloads
+only the ones that changed. When the site doesn't answer, each request gives
+up after 15 seconds; after two seasons in a row with no answer it stops asking
+and keeps the game logs already on disk, and names any season that has none.
+
 - **Nothing changed:** no load; the services are just brought up on the new
   images.
 - **Only the data changed:** the script works out what changed
